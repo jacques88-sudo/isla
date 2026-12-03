@@ -73,7 +73,8 @@ parchi, spettacoli serali, Monkey Park, il campo `menus`).
   L'email nella richiesta, obbligatoria · Il codice sconto dei venditori · Le offerte per
   email · le sei prove da cliente (19 ottobre 2026) · Un giro a caccia di errori dopo
   l'apertura (10 novembre 2026) · Il secondo giro: cambio lingua, senza rete (10 novembre 2026) ·
-  La lista mandata da ogni pagina: `hotel.js` (10 novembre 2026)
+  La lista mandata da ogni pagina: `hotel.js` (10 novembre 2026) · WhatsApp si apre
+  subito, dentro il tocco (3 dicembre 2026)
 - **Pacchetti**: da "14 settembre 2026 — La pagina dei pacchetti" a "Gli itinerari a 3, 5
   e 7 giorni" · 16 settembre 2026 — Il totale dei pacchetti coi mezzi · 11 ottobre 2026 —
   Il pacchetto va nel carrello · Crea il tuo pacchetto (20 ottobre 2026)
@@ -22452,3 +22453,38 @@ Isla passano netti, fogli dei venditori e dati dei clienti, quindi il proprietar
 deciso: **si salva solo quando lo chiede lui**, e certe cose (netti, percentuali, codici
 sconto, chiavi, dati dei clienti) non ci vanno mai. Leggere sì. Scritto in `CLAUDE.md`,
 fra le skill e i connettori. Solo file `.md`: `CACHE_NAME` non cambia.
+
+## WhatsApp si apre subito, dentro il tocco (3 dicembre 2026)
+
+Il difetto (Notion, "Difetti e promemoria", 27 novembre): su Android con Chrome, toccando
+"Continua su WhatsApp" alcuni clienti finivano sulla **pagina web** di WhatsApp ("Apri
+l'app") invece che nell'app, e lì si fermavano: la richiesta restava preparata ma mai
+mandata.
+
+**La causa**: Chrome apre un'altra app (WhatsApp) solo se il salto parte **da un tocco
+del cliente**, e un tocco "vale" pochi istanti. La casella "Avvisami sul telefono" è
+spuntata da sola, quindi quasi tutti su Android passavano da `avvisiIscrizione(true)`:
+la domanda del permesso e l'iscrizione agli avvisi (fino a 8 secondi di attesa del
+service worker) venivano **prima** di `window.location.href = url`. Passato il tocco,
+Chrome mostrava la pagina web. Il salvataggio su Supabase non c'entrava: `richiestaNuova()`
+fa il codice nel telefono e manda senza aspettare.
+
+**Il rimedio** (`lista.js`, `richieste.js`):
+- `prepara()` salva la richiesta e fa l'indirizzo, **tutto senza attese**, e WhatsApp si
+  apre subito, ancora dentro il tocco;
+- gli avvisi si iscrivono **dopo, intanto**: la richiesta nasce con `avvisi:
+  "da-mandare"` e `avvisiRiprova()` fa l'iscrizione col permesso già dato; se la pagina
+  se ne va prima, ci riprova `richiesteRiprova()` alla prossima pagina aperta.
+  `avvisiIscrizione(chiedi, crea)` ha un secondo argomento: col permesso già dato crea
+  l'iscrizione anche senza fare domande;
+- **solo la prima volta** che un cliente vuole gli avvisi (permesso `default`) il
+  browser deve fare la sua domanda, e la domanda si mangia il tocco. Lì: prima la
+  domanda, poi la finestra mostra "Ultimo passo: apri WhatsApp e premi Invia" con il
+  pulsante **Apri WhatsApp** (un link vero: il tocco nuovo apre l'app). Chiavi
+  `lista.ultimoPasso` e `lista.apriWhatsapp`, cinque lingue.
+
+Provato con playwright (permesso finto): col permesso già dato wa.me parte 45 ms dopo il
+tocco; col permesso da chiedere compare l'ultimo passo, e il tocco su "Apri WhatsApp"
+apre wa.me. La prova vera resta sul telefono Android.
+
+`sw.js` a `isla-v684`.

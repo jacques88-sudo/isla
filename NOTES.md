@@ -83,7 +83,7 @@ parchi, spettacoli serali, Monkey Park, il campo `menus`).
   ticket" · Statistiche per l'ufficio · "Isla Ticket", la lettura del ticket come app a
   parte · Le richieste WhatsApp arrivano col messaggio… · Il link di pagamento fra la
   richiesta e la conferma · Le richieste online per codice del venditore · L'audit del 30
-  ottobre 2026
+  ottobre 2026 · "Manda il pagamento" col totale già scritto (3 dicembre 2026)
 - **Netti, commissioni e foglio Google**: le sezioni del 9 ottobre (compagnie nuove,
   netto a percentuale, cifre tolte dal repository) · Netto fisso, commissione = acconto ·
   18 ottobre 2026 — Il transfer sul ticket, e il netto con o senza · L'archivio di fine
@@ -22452,3 +22452,24 @@ Isla passano netti, fogli dei venditori e dati dei clienti, quindi il proprietar
 deciso: **si salva solo quando lo chiede lui**, e certe cose (netti, percentuali, codici
 sconto, chiavi, dati dei clienti) non ci vanno mai. Leggere sì. Scritto in `CLAUDE.md`,
 fra le skill e i connettori. Solo file `.md`: `CACHE_NAME` non cambia.
+
+## "Manda il pagamento" col totale già scritto (3 dicembre 2026)
+
+Il proprietario, sulla prima richiesta WhatsApp vera: premendo "Manda il pagamento" il
+modulo era vuoto, anche se il messaggio del cliente diceva già "Totale: €90". Voleva che
+si compilasse da solo.
+
+**Il totale.** La richiesta nel database non ha una colonna del totale: il conto sta solo
+nel testo del messaggio (`request_message`). `totaleDelMessaggio()` in `venditori.js` lo
+legge da lì: vale **l'ultima** riga "Totale/Total/Summe … : €N", perché con tante
+escursioni in fondo c'è il totale di tutto e col codice sconto c'è "Totale con lo
+sconto". "Totale (solo le escursioni con il prezzo)" non è tutto, e il campo resta vuoto:
+meglio vuoto che un numero sbagliato su un link di pagamento. "Da pagare adesso" parte
+uguale al totale (quasi sempre si paga tutto) e si cambia a mano per un acconto. Se il
+link era già stato mandato, restano gli importi di allora. Le prove stanno in
+`strumenti/prove.js`. Si è scelto di leggere il testo invece di una colonna nuova: niente
+SQL da lanciare, e funziona anche sulle richieste già arrivate.
+
+**Il telefono no.** Il sito il numero del cliente non lo sa: il cliente lo usa solo per
+scrivere su WhatsApp, che è fuori da Isla. Si copia dalla chat, come prima. Il link Redsys
+resta a mano (si crea sul portale).

@@ -1467,6 +1467,22 @@ function soldiIn(n, locale) {
 // messaggio gia' scritto nella sua lingua. Un link vale per tutta la richiesta:
 // si scrive uguale su tutte le sue righe ancora da confermare. La richiesta
 // resta 'pending' (supabase/modifiche/2026-10-15-link-pagamento.sql).
+// Il totale scritto nel messaggio WhatsApp della richiesta (3 dicembre 2026,
+// proprietario: "che si compilasse da solo"). Nel database la richiesta non
+// ha una colonna del totale: c'e' solo nel testo, "• Totale: €90 (…)" per
+// un'escursione, "Totale: €150" in fondo alla lista, "Totale con lo sconto:
+// €81" se c'e' un codice. Vale l'ultima riga: e' quella del conto finale.
+// "Totale (solo le escursioni con il prezzo)" non e' tutto: niente numero,
+// lo scrive l'ufficio. Le parole sono quelle di wa.total nelle cinque lingue.
+function totaleDelMessaggio(messaggio) {
+  const righe = String(messaggio || "").match(/^[•·*\s]*(?:Totale|Total|Summe)\b[^:\n]*:\s*€\s*\d+(?:[.,]\d{1,2})?/gm);
+  if (!righe) return null;
+  const ultima = righe[righe.length - 1];
+  if (ultima.includes("(")) return null;
+  const n = parseFloat(ultima.slice(ultima.lastIndexOf("€") + 1).trim().replace(",", "."));
+  return n > 0 ? n : null;
+}
+
 function apriPagamento(li, r, righe) {
   mostra(els.requestsMsg, "");
   if (li.querySelector(".vend-edit")) return;   // gia' aperto
@@ -1501,12 +1517,16 @@ function apriPagamento(li, r, righe) {
   // come in apriModifica: nessun testo del database passa da innerHTML
   const f = form.elements;
   f.phone.value = r.phone || "";
-  f.total.value = r.payment_total != null ? r.payment_total : "";
+  // gia' mandato: gli importi di allora; la prima volta il totale della
+  // richiesta, se il messaggio lo dice (totaleDelMessaggio)
+  f.total.value = r.payment_total != null ? r.payment_total
+    : (totaleDelMessaggio(r.request_message) ?? "");
   f.now.value = r.payment_amount != null ? r.payment_amount : "";
   f.link.value = r.payment_link || "";
   // il totale ricopiato in "adesso" finche' l'ufficio non lo cambia: quasi
   // sempre si paga tutto
-  let adessoToccato = !!f.now.value;
+  if (!f.now.value) f.now.value = f.total.value;
+  let adessoToccato = r.payment_amount != null;
   f.now.addEventListener("input", () => { adessoToccato = true; });
   f.total.addEventListener("input", () => { if (!adessoToccato) f.now.value = f.total.value; });
 

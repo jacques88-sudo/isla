@@ -1,4 +1,4 @@
-const CACHE_NAME = "isla-v684";
+const CACHE_NAME = "isla-v685";
 const ASSETS = [
   "./",
   "./index.html",

@@ -1501,12 +1501,17 @@ function apriPagamento(li, r, righe) {
   // come in apriModifica: nessun testo del database passa da innerHTML
   const f = form.elements;
   f.phone.value = r.phone || "";
-  f.total.value = r.payment_total != null ? r.payment_total : "";
+  // Il totale, la prima volta, si legge dal messaggio del cliente (3 dicembre
+  // 2026): e' quello che ha visto sul sito, sconto compreso. Il telefono no:
+  // il sito non lo conosce, WhatsApp non lo dice a nessuna pagina.
+  const dalMessaggio = totaleDalMessaggio(r.request_message);
+  f.total.value = r.payment_total != null ? r.payment_total : (dalMessaggio != null ? dalMessaggio : "");
   f.now.value = r.payment_amount != null ? r.payment_amount : "";
   f.link.value = r.payment_link || "";
   // il totale ricopiato in "adesso" finche' l'ufficio non lo cambia: quasi
   // sempre si paga tutto
-  let adessoToccato = !!f.now.value;
+  if (!f.now.value) f.now.value = f.total.value;
+  let adessoToccato = r.payment_amount != null;
   f.now.addEventListener("input", () => { adessoToccato = true; });
   f.total.addEventListener("input", () => { if (!adessoToccato) f.now.value = f.total.value; });
 
@@ -1546,6 +1551,22 @@ function apriPagamento(li, r, righe) {
   });
   li.append(form);
   f.phone.focus();
+}
+
+// Il totale scritto dal sito in fondo al messaggio WhatsApp (lista.js):
+// "Totale: €90", "Total: €90", "Totale con lo sconto: €85,50"; francese e
+// tedesco arrivano in italiano. Vale l'ultimo: dopo il totale di ogni
+// escursione vengono quello di tutta la lista e quello con lo sconto.
+// Se l'ultimo e' "solo le escursioni con il prezzo" il totale vero non lo
+// sappiamo, e il campo resta vuoto: un numero a meta' e' peggio di niente.
+function totaleDalMessaggio(testo) {
+  if (!testo) return null;
+  let ultimo = null;
+  String(testo).split("\n").forEach(riga => {
+    const m = riga.match(/^[\s·•\-]*(Totale|Total|Summe)\b([^:€]*):\s*€\s*(\d+(?:[.,]\d{1,2})?)/);
+    if (m) ultimo = { parziale: m[2].includes("("), euro: parseFloat(m[3].replace(",", ".")) };
+  });
+  return ultimo && !ultimo.parziale && ultimo.euro > 0 ? ultimo.euro : null;
 }
 
 // Il messaggio col link, nella lingua del cliente: ogni escursione della

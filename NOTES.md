@@ -22487,4 +22487,18 @@ Provato con playwright (permesso finto): col permesso già dato wa.me parte 45 m
 tocco; col permesso da chiedere compare l'ultimo passo, e il tocco su "Apri WhatsApp"
 apre wa.me. La prova vera resta sul telefono Android.
 
-`sw.js` a `isla-v684`.
+`sw.js` a `isla-v685` (con la sezione qui sotto).
+
+### "Manda il pagamento" col totale già scritto (3 dicembre 2026)
+
+Il proprietario: "ho ricevuto una richiesta da WhatsApp e vorrei che si compilasse da
+solo". In Isla Ticket, "Manda il pagamento" partiva vuoto. Ora **Totale** e **Da pagare
+adesso** partono dal totale del messaggio del cliente (`totaleDalMessaggio()` in
+`venditori.js`): l'ultima riga "Totale/Total: €…" di `request_message`, quindi quella di
+tutta la lista o quella con lo sconto. Se l'ultima è "solo le escursioni con il prezzo"
+il campo resta vuoto. L'acconto si scrive a mano come prima.
+
+**Il telefono non si può riempire**: il sito non lo conosce (WhatsApp non lo dice a
+nessuna pagina), e il campo telefono nella richiesta non c'è per scelta. Resta da
+copiare dalla chat; dopo il primo link è già salvato. Il link Redsys si fa a mano.
+Nessun cambiamento in `isla-ticket` (il modulo di pagamento è scritto in `venditori.js`).

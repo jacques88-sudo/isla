@@ -182,6 +182,28 @@ const richiesta = (altro) => Object.assign({ adults: 2, kids: 0, babies: 0 }, al
     assert.deepStrictEqual(trasloco("https://jacques88-sudo.github.io/"), { "isla-richieste": "[]" });
   });
 
+  // Il totale che "Manda il pagamento" mette da solo (venditori.js). Il file
+  // dei venditori ha bisogno della pagina: si prende solo la funzione.
+  const fonteVenditori = leggi("venditori.js");
+  const inizio = fonteVenditori.indexOf("function totaleDalMessaggio(");
+  const totaleDalMessaggio = new Function(
+    fonteVenditori.slice(inizio, fonteVenditori.indexOf("\n}\n", inizio) + 2) + "return totaleDalMessaggio;")();
+  await prova("pagamento: il totale della richiesta si legge dal messaggio", () => {
+    const una = "Ciao Isla!\n· Data: 23/12/2026\n· Totale: €90 (1 adulto × €55 + 1 bambino × €35)\n\nCodice richiesta: 6WUH5X";
+    assert.strictEqual(totaleDalMessaggio(una), 90);
+    // con tante escursioni vale il totale in fondo, non quello della prima
+    assert.strictEqual(totaleDalMessaggio("1) A\n• Totale: €55 (1 adulto × €55)\n\n2) B\n• Totale: €40 (…)\n\nTotale: €95"), 95);
+    // col codice sconto vale quello scontato, anche coi centesimi
+    assert.strictEqual(totaleDalMessaggio(una + "\n\nCodice Isla: X\nSconto 5%: −€4,50\nTotale con lo sconto: €85,50"), 85.5);
+    assert.strictEqual(totaleDalMessaggio("• Total: €120.50 (2 adults × €60.25)"), 120.5);
+    assert.strictEqual(totaleDalMessaggio("• Summe: €70 (…)"), 70);
+  });
+  await prova("pagamento: senza un totale intero il campo resta vuoto", () => {
+    assert.strictEqual(totaleDalMessaggio(null), null);
+    assert.strictEqual(totaleDalMessaggio("Ciao Isla!\n• Persone: 2 adulti"), null);
+    assert.strictEqual(totaleDalMessaggio("• Totale: €55 (…)\n\nTotale (solo le escursioni con il prezzo): €55"), null);
+  });
+
   console.log(fallite ? "\n" + fallite + " prove non passate.\n" : "\nTutte passate.\n");
   process.exit(fallite ? 1 : 0);
 })();

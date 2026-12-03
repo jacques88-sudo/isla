@@ -494,6 +494,7 @@ function initLista() {
   // Solo in questa scheda del browser (sessionStorage), e c'e' dentro l'email.
   const WHATSAPP_APERTO = "isla-whatsapp-aperto";
   let daRiaprire = "";
+  let ultimoPasso = false;
   let chiusura = null;
 
   function tornaDaWhatsapp() {
@@ -536,6 +537,7 @@ function initLista() {
     scrim.classList.remove("is-visible");
     document.body.classList.remove("menu-open");
     daRiaprire = "";
+    ultimoPasso = false;
     chiusura = setTimeout(() => {
       dialog.hidden = true;
       scrim.hidden = true;
@@ -620,10 +622,13 @@ function initLista() {
     const codiceScritto = corpo.querySelector("#listaCodice");
     const codiceTesto = codiceScritto ? codiceScritto.value : (listaCodice ? listaCodice.codice : "");
     if (!voci.length && daRiaprire) {
+      // ultimoPasso: la richiesta e' pronta ma WhatsApp non si e' ancora
+      // aperto (dopo la domanda degli avvisi, vedi "submit")
       corpo.innerHTML = `
-        <p class="lista-empty" data-i18n="lista.tornato"></p>
+        <p class="lista-empty" data-i18n="${ultimoPasso ? "lista.ultimoPasso" : "lista.tornato"}"></p>
         <div class="lista-tornato">
-          <a class="btn btn-primary btn-lista btn-block" href="${esc(daRiaprire)}" data-i18n="lista.riapri"></a>
+          <a class="btn btn-primary btn-lista btn-block" href="${esc(daRiaprire)}"${ultimoPasso ? " data-lista-apri" : ""}
+             data-i18n="${ultimoPasso ? "lista.apriWhatsapp" : "lista.riapri"}"></a>
           <a class="btn btn-soft btn-block" href="./booking.html?richieste=1" data-i18n="nav.myBookings"></a>
         </div>`;
       applyI18n(corpo);
@@ -784,6 +789,14 @@ function initLista() {
       return;
     }
     if (e.target.closest("[data-lista-clear]")) { listaSvuota(); chiudi(); return; }
+    // "Apri WhatsApp" dell'ultimo passo: il link va da se', qui solo si
+    // ricorda il messaggio per quando il cliente torna
+    const apriWa = e.target.closest("[data-lista-apri]");
+    if (apriWa) {
+      try { sessionStorage.setItem(WHATSAPP_APERTO, apriWa.href); } catch (err) { /* si va lo stesso */ }
+      ultimoPasso = false;
+      return;
+    }
     if (e.target.closest("[data-lista-codice]")) applicaCodice();
   });
 
@@ -862,38 +875,61 @@ function initLista() {
     // Le promozioni: solo se il cliente ha spuntato la casella. L'email va
     // nell'elenco "promozioni" e da nessun'altra parte del database.
     if (PROMOZIONI_ATTIVE && dialog.querySelector("#listaPromo").checked) promozioniIscrivi(email);
-    // Gli avvisi si chiedono qui, PRIMA di andare su WhatsApp: dopo, la
-    // pagina non c'e' piu' e non potrebbe chiedere niente. Il browser mostra
-    // la sua domanda solo la prima volta; il pulsante si spegne intanto, se no
-    // un secondo tocco manderebbe la richiesta due volte.
+    // WhatsApp si apre SUBITO, dentro il tocco su "Continua su WhatsApp"
+    // (3 dicembre 2026). Prima si aspettava la domanda degli avvisi e
+    // l'iscrizione (fino a 8 secondi): passato il tocco, Chrome su Android non
+    // apriva piu' l'app ma la pagina web di WhatsApp ("Apri l'app"), e
+    // qualche cliente si fermava li' senza mandare niente.
     const casella = dialog.querySelector("#listaAvvisi");
     const vuole = casella && !casella.closest("[data-lista-avvisi]").hidden && casella.checked;
     const bottone = dialog.querySelector(".request-submit");
+    // il pulsante si spegne: un secondo tocco manderebbe la richiesta due volte
     bottone.disabled = true;
-    (vuole ? avvisiIscrizione(true) : Promise.resolve(null)).then(iscrizione => {
-      // La richiesta si salva anche nel database (richieste.js), col codice che
-      // va nel messaggio: cosi' l'ufficio la ritrova e il cliente ne vede lo
-      // stato in "Le mie richieste". Il messaggio si rifa' col codice dentro.
-      // Col nome e col messaggio intero: l'ufficio, confermando, li trova gia'
-      // li' invece di ricopiarli dalla chat.
-      // Il messaggio salvato e' quello SENZA l'email (proprietario, 15 ottobre
-      // 2026): l'email va solo su WhatsApp, mai nel database. Per salvarla
-      // anche li' basta passare `email` qui al posto di "", e aggiornare la
-      // privacy (privacy.html, cinque lingue) e CLAUDE.md.
-      const codice = typeof richiestaNuova === "function"
-        ? richiestaNuova(listaLeggi(), iscrizione, nome, c => listaWhatsappTesto(nome, c, ""),
-            listaCodice ? listaCodice.codice : "") : "";
-      const url = listaWhatsappUrl(nome, codice, email);
-      // La lista si svuota: la richiesta e' partita, e ritrovarsela ancora li'
-      // alla prossima visita farebbe rimandare due volte le stesse escursioni.
-      listaCodice = null;
-      codiceEsito = "";
-      listaSvuota();
-      chiudi();
-      try { sessionStorage.setItem(WHATSAPP_APERTO, url); } catch (e) { /* si va lo stesso */ }
-      window.location.href = url;
-    });
+    // Solo la prima volta che il cliente vuole gli avvisi il browser deve
+    // fare la sua domanda, e la domanda si mangia il tocco. Allora: prima la
+    // domanda, poi un pulsante "Apri WhatsApp" da toccare (un tocco nuovo, e
+    // l'app si apre). Tutti gli altri vanno su WhatsApp subito.
+    if (vuole && Notification.permission === "default") {
+      avvisiPermesso().then(() => {
+        daRiaprire = prepara(nome, email, Notification.permission === "granted");
+        ultimoPasso = true;
+        disegna();
+      });
+      return;
+    }
+    const url = prepara(nome, email, vuole && Notification.permission === "granted");
+    chiudi();
+    try { sessionStorage.setItem(WHATSAPP_APERTO, url); } catch (e) { /* si va lo stesso */ }
+    window.location.href = url;
   });
+
+  // Salva la richiesta e svuota la lista; restituisce l'indirizzo di WhatsApp.
+  // Tutto immediato: il tocco del cliente deve arrivare intero a WhatsApp.
+  // La richiesta si salva anche nel database (richieste.js), col codice che
+  // va nel messaggio: cosi' l'ufficio la ritrova e il cliente ne vede lo
+  // stato in "Le mie richieste". Il messaggio si rifa' col codice dentro.
+  // Col nome e col messaggio intero: l'ufficio, confermando, li trova gia'
+  // li' invece di ricopiarli dalla chat.
+  // Il messaggio salvato e' quello SENZA l'email (proprietario, 15 ottobre
+  // 2026): l'email va solo su WhatsApp, mai nel database. Per salvarla
+  // anche li' basta passare `email` qui al posto di "", e aggiornare la
+  // privacy (privacy.html, cinque lingue) e CLAUDE.md.
+  // `avvisi`: il cliente li vuole e il permesso c'e'. L'iscrizione parte
+  // intanto (avvisiRiprova), senza farsi aspettare.
+  function prepara(nome, email, avvisi) {
+    const codice = typeof richiestaNuova === "function"
+      ? richiestaNuova(listaLeggi(), avvisi, nome, c => listaWhatsappTesto(nome, c, ""),
+          listaCodice ? listaCodice.codice : "") : "";
+    if (avvisi && typeof avvisiRiprova === "function") avvisiRiprova();
+    const url = listaWhatsappUrl(nome, codice, email);
+    // La lista si svuota: la richiesta e' partita, e ritrovarsela ancora li'
+    // alla prossima visita farebbe rimandare due volte le stesse escursioni.
+    listaCodice = null;
+    codiceEsito = "";
+    listaSvuota();
+    return url;
+  }
+
   // Al ritorno: dall'app di WhatsApp la pagina torna visibile, dalla pagina di
   // wa.me nella stessa scheda si ricarica o riappare col tasto indietro.
   window.addEventListener("pageshow", tornaDaWhatsapp);

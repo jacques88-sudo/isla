@@ -142,13 +142,17 @@ function richiestaManda(r) {
 
 // La lista sta per partire su WhatsApp: si salva la richiesta e si prova a
 // mandarla. Restituisce il codice da scrivere nel messaggio.
-// `iscrizione` e' l'indirizzo del telefono per gli avvisi (avvisiIscrizione),
-// o null se il cliente non li vuole: parte nello stesso momento della
-// richiesta, perche' subito dopo la pagina se ne va verso WhatsApp.
+// Tutto qui dentro e' immediato (niente attese): lista.js apre WhatsApp
+// subito dopo, ancora dentro il tocco del cliente. Se aspettasse, Chrome su
+// Android non aprirebbe piu' l'app ma la pagina web "Apri l'app" (3 dicembre
+// 2026), e qualche cliente si fermava li'.
+// `vuoleAvvisi`: il cliente ha chiesto gli avvisi e il permesso c'e' gia'.
+// La richiesta resta "da-mandare" per gli avvisi, e l'iscrizione la fa
+// avvisiRiprova() intanto che si apre WhatsApp (o alla prossima pagina).
 // `scriviTesto(codice)` rifa' il messaggio WhatsApp col codice dentro: il
 // codice nasce qui, quindi il messaggio si puo' scrivere solo dopo.
 // `codiceSconto`: quello del venditore, gia' controllato, o "".
-function richiestaNuova(voci, iscrizione, nome, scriviTesto, codiceSconto) {
+function richiestaNuova(voci, vuoleAvvisi, nome, scriviTesto, codiceSconto) {
   const code = richiestaCodice();
   const r = {
     token: richiestaChiave(),
@@ -160,12 +164,11 @@ function richiestaNuova(voci, iscrizione, nome, scriviTesto, codiceSconto) {
     discountCode: codiceSconto || "",
     stored: false
   };
-  if (iscrizione) r.avvisi = "da-mandare";
+  if (vuoleAvvisi) r.avvisi = "da-mandare";
   const elenco = richiesteLeggi();
   elenco.push(r);
   richiesteScrivi(elenco);
   richiestaManda(r);
-  if (iscrizione) avvisiManda(r, iscrizione);
   return r.code;
 }
 
@@ -218,9 +221,12 @@ function avvisiPermesso() {
 // L'indirizzo del telefono per gli avvisi, o null. Con `chiedi` il browser
 // mostra la sua domanda (solo la prima volta: dopo ricorda la risposta); senza,
 // si usa solo un permesso gia' dato, per riprovare in silenzio.
+// `crea`: col permesso gia' dato, l'indirizzo si fa anche se non c'e' ancora
+// (serve a avvisiRiprova, che parte senza domanda). Senza, vale `chiedi`.
 // Il service worker non pronto entro 8 secondi vuol dire niente avvisi: il
 // cliente sta aspettando di andare su WhatsApp.
-function avvisiIscrizione(chiedi) {
+function avvisiIscrizione(chiedi, crea) {
+  if (crea === undefined) crea = chiedi;
   if (!avvisiPossibili()) return Promise.resolve(null);
   const permesso = Notification.permission === "default" && chiedi
     ? avvisiPermesso() : Promise.resolve(Notification.permission);
@@ -231,7 +237,7 @@ function avvisiIscrizione(chiedi) {
       setTimeout(() => errore(new Error("service worker non pronto")), 8000);
     });
     return pronto.then(reg => reg.pushManager.getSubscription().then(sub =>
-      sub || (chiedi
+      sub || (crea
         ? reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: avvisiChiave() })
         : null)));
   }).catch(() => null);
@@ -275,6 +281,19 @@ function avvisiManda(r, iscrizione) {
   }).catch(() => false);
 }
 
+// Gli avvisi chiesti con la richiesta appena partita (e quelli rimasti
+// indietro): l'iscrizione si fa adesso, senza domande, col permesso che il
+// cliente ha gia' dato. Se la pagina se ne va prima, ci riprova
+// richiesteRiprova() alla prossima pagina aperta.
+function avvisiRiprova() {
+  const ieri = richiesteGiorno(-1);
+  const avvisi = richiesteLeggi().filter(r =>
+    r.avvisi === "da-mandare" && r.items.some(v => v.date >= ieri));
+  if (!avvisi.length) return Promise.resolve(false);
+  return avvisiIscrizione(false, true)
+    .then(sub => sub && Promise.all(avvisi.map(r => avvisiManda(r, sub))));
+}
+
 // Il giorno del calendario qui ("2026-10-16"), spostato di `quanti` giorni.
 // Non toISOString(): passa per UTC, e a Tenerife d'estate fra mezzanotte e
 // l'una darebbe ancora ieri (vedi minRequestDate in escursioni.js). Qui serve
@@ -298,7 +317,7 @@ function richiesteRiprova() {
   const avvisi = vive.filter(r => r.avvisi === "da-mandare");
   return Promise.all(vive.filter(r => !r.stored).map(richiestaManda).concat(
     avvisi.length
-      ? avvisiIscrizione(false).then(sub => sub && Promise.all(avvisi.map(r => avvisiManda(r, sub))))
+      ? avvisiIscrizione(false, true).then(sub => sub && Promise.all(avvisi.map(r => avvisiManda(r, sub))))
       : []));
 }
 
